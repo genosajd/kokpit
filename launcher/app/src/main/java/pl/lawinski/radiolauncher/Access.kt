@@ -13,6 +13,7 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Speed
@@ -41,6 +42,7 @@ object Access {
         Group("radio", "Radio", "Głośność, jasność, ekran iDrive, wygląd", Icons.Outlined.Radio, setOf("radio_control")),
         Group("camera", "Kamery", "Zdjęcia z kamer Xiaomi, obrót, zoom, historia z karty", Icons.Outlined.Videocam, setOf("camera_snapshot", "camera_control", "camera_history")),
         Group("home", "Dom (Tuya)", "Klimatyzator, czujniki i pozostałe urządzenia Smart Life", Icons.Outlined.AcUnit, setOf("home_ac", "home_devices")),
+        Group("printer", "Drukarka 3D", "Stan wydruku i pauza / wznowienie / stop drukarki Anycubic", Icons.Outlined.Print, setOf("printer")),
         Group("phone", "Telefon", "Dzwonienie, odbieranie i rozłączanie przez BT radia", Icons.Outlined.Phone, setOf("phone")),
         Group("calendar", "Kalendarz Google", "Odczyt i dodawanie terminów", Icons.Outlined.CalendarMonth, setOf("calendar")),
         Group("slack", "Slack", "Czytanie i wysyłanie wiadomości w Twoim imieniu (z potwierdzeniem)", Icons.Outlined.Chat, setOf("slack")),

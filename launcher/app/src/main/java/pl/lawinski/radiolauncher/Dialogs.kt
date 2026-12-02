@@ -89,6 +89,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material.icons.outlined.Print
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -287,7 +290,7 @@ fun SettingsDialog(
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                Text("Kokpit F11 0.3.42", color = Dim, fontSize = s(18), modifier = Modifier.padding(start = d(22), top = d(10)))
+                Text("Kokpit F11 0.3.43", color = Dim, fontSize = s(18), modifier = Modifier.padding(start = d(22), top = d(10)))
             }
             Spacer(Modifier.width(d(26)))
             LazyVerticalGrid(
@@ -592,6 +595,34 @@ fun SettingsDialog(
                 item {
                     SettingTile(Icons.Outlined.AcUnit, "Klimatyzator", Prefs.tuyaDeviceName.ifBlank { if (Tuya.configured) "Wykryty przy pierwszym odczycie" else "Najpierw klucze Tuya" }) {
                         Tuya.reset()
+                    }
+                }
+                item {
+                    val exp = Anycubic.tokenExpires()
+                    val date = exp?.let { java.text.SimpleDateFormat("d MMMM yyyy", java.util.Locale("pl", "PL")).format(java.util.Date(it)) }
+                    SettingTile(Icons.Outlined.Print, "Drukarka Anycubic: token",
+                        when {
+                            Prefs.anycubicToken.isBlank() -> "Nie wpisano – token z Anycubic Slicer Next (blok „Drukarka”)"
+                            exp != null && exp < System.currentTimeMillis() -> "Token wygasł $date – wklej nowy"
+                            date != null -> "Wpisany, ważny do $date"
+                            else -> "Wpisany: …" + Prefs.anycubicToken.takeLast(4)
+                        }, on = Prefs.anycubicToken.isNotBlank()) { onAiField(AiField.ANYCUBIC_TOKEN) }
+                }
+                item {
+                    val scope = rememberCoroutineScope()
+                    var printers by remember { mutableStateOf<List<Pair<Long, String>>?>(null) }
+                    val st by Anycubic.status
+                    SettingTile(Icons.Outlined.Print, "Drukarka",
+                        st?.name?.let { "$it. Dotknij, aby wybrać inną z konta" } ?: if (Anycubic.configured) "Pierwsza z konta Anycubic" else "Najpierw token") {
+                        if (!Anycubic.configured) return@SettingTile
+                        scope.launch {
+                            val list = printers ?: withContext(Dispatchers.IO) { runCatching { Anycubic.printers() }.getOrDefault(emptyList()) }.also { printers = it }
+                            if (list.isEmpty()) return@launch
+                            val cur = list.indexOfFirst { it.first.toString() == Prefs.anycubicPrinter }
+                            Prefs.anycubicPrinter = list[(cur + 1) % list.size].first.toString()
+                            Anycubic.status.value = null
+                            withContext(Dispatchers.IO) { Anycubic.refresh() }
+                        }
                     }
                 }
                     }
@@ -1340,6 +1371,7 @@ enum class AiField(val title: String, val hint: String, val secret: Boolean) {
     ELEVEN_KEY("Klucz API ElevenLabs", "sk_…", true),
     YT_CLIENT_ID("YouTube: identyfikator klienta OAuth", "….apps.googleusercontent.com", false),
     YT_CLIENT_SECRET("YouTube: sekret klienta OAuth", "GOCSPX-…", true),
+    ANYCUBIC_TOKEN("Token Anycubic (Slicer Next)", "eyJ…", true),
 }
 
 /** Wpisanie klucza API albo nazwy modelu asystenta; puste pole modelu = domyślny. */
@@ -1359,6 +1391,7 @@ fun AiFieldDialog(field: AiField, onClose: () -> Unit) {
                 AiField.ELEVEN_KEY -> Prefs.elevenKey
                 AiField.YT_CLIENT_ID -> Prefs.ytClientId
                 AiField.YT_CLIENT_SECRET -> Prefs.ytClientSecret
+                AiField.ANYCUBIC_TOKEN -> Prefs.anycubicToken
             }
         )
     }
@@ -1383,6 +1416,7 @@ fun AiFieldDialog(field: AiField, onClose: () -> Unit) {
                         field == AiField.SLACK_TOKEN -> "api.slack.com/apps → Kokpit F11 → OAuth & Permissions → User OAuth Token. Zostaje tylko w radiu."
                         field == AiField.GOOGLE_KEY -> "console.cloud.google.com → projekt z włączonymi „Places API (New)”, „Routes API” i – do YouTube – „YouTube Data API v3” → Dane logowania → klucz API. Zostaje tylko w radiu; płatne według zużycia ponad darmowy limit Google."
                         field == AiField.YT_CLIENT_ID || field == AiField.YT_CLIENT_SECRET -> "console.cloud.google.com → projekt → Platforma uwierzytelniania Google → Klienty → klient typu „TV i urządzenia z ograniczoną możliwością wpisywania”. Zostaje tylko w radiu."
+                        field == AiField.ANYCUBIC_TOKEN -> "Token z programu Anycubic Slicer Next na komputerze (zalogowane konto Anycubic), ważny ok. 90 dni. Logowanie e-mailem i hasłem Anycubic zablokowało. Zostaje tylko w radiu."
                         field == AiField.ELEVEN_KEY -> "elevenlabs.io → Developers → API Keys. Klucz potrzebuje dostępu do zamiany tekstu na mowę i do listy głosów. Zostaje tylko w radiu; płatne według liczby znaków."
                         field.secret -> "Klucz zostaje tylko w radiu. Za zapytania płacisz u dostawcy według zużycia."
                         else -> "Puste pole = model domyślny (${field.hint})."
@@ -1405,6 +1439,7 @@ fun AiFieldDialog(field: AiField, onClose: () -> Unit) {
                     AiField.ELEVEN_KEY -> { Prefs.elevenKey = text; Prefs.elevenPausedUntil = 0 }
                     AiField.YT_CLIENT_ID -> { if (text != Prefs.ytClientId) YouTubeApi.signOut(); Prefs.ytClientId = text }
                     AiField.YT_CLIENT_SECRET -> Prefs.ytClientSecret = text
+                    AiField.ANYCUBIC_TOKEN -> { Prefs.anycubicToken = text; Anycubic.reset() }
                 }
                 Assistant.reset()
                 onClose()

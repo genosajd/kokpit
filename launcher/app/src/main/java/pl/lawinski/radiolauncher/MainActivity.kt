@@ -282,6 +282,12 @@ class MainActivity : ComponentActivity() {
                 }.start()
             }
             // dowolne narzędzie asystenta: --es tool nazwa --es input '{"action":"list",…}'
+            // token Anycubic bez przepisywania na ekranie: --es anycubic "$(cat plik)"
+            intent.getStringExtra("anycubic")?.let { v ->
+                Prefs.anycubicToken = v.trim()
+                Anycubic.reset()
+                android.util.Log.i("KokpitTest", "anycubic: token wpisany (${v.trim().length} znaków)")
+            }
             intent.getStringExtra("tool")?.let { name ->
                 val input = runCatching { org.json.JSONObject(intent.getStringExtra("input") ?: "{}") }.getOrDefault(org.json.JSONObject())
                 Thread { Assistant.testTool(this@MainActivity, name, input).lines().forEach { android.util.Log.i("KokpitTest", it) } }.start()

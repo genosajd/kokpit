@@ -68,6 +68,7 @@ enum class BlockId(val title: String, val minW: Int, val minH: Int, val multi: B
     FAMILY("Bliscy", 1, 1),
     ENGINE("Silnik", 1, 1),
     TRIP("Jazda", 1, 1),
+    PRINTER("Drukarka", 1, 1),
 }
 
 /** Położenie klocka na siatce (8 kolumn na stronę × GRID_ROWS wierszy): kolumna, rząd, szerokość, wysokość; n = numer egzemplarza. */

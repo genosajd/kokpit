@@ -385,6 +385,21 @@ object Prefs {
         get() = sp.getString("obd_tcp", "") ?: ""
         set(v) = sp.edit().putString("obd_tcp", v).apply()
 
+    /** token z Anycubic Slicer Next (ważny ok. 90 dni) – blok „Drukarka” */
+    var anycubicToken: String
+        get() = sp.getString("anycubic_token", "") ?: ""
+        set(v) = sp.edit().putString("anycubic_token", v).apply()
+
+    /** token sesji chmury Anycubic wymieniony z [anycubicToken] (stan chwilowy, nie do eksportu) */
+    var anycubicUser: String
+        get() = sp.getString("anycubic_user", "") ?: ""
+        set(v) = sp.edit().putString("anycubic_user", v).apply()
+
+    /** numer drukarki w chmurze Anycubic; pusty = pierwsza na koncie */
+    var anycubicPrinter: String
+        get() = sp.getString("anycubic_printer", "") ?: ""
+        set(v) = sp.edit().putString("anycubic_printer", v).apply()
+
     /** prędkościomierz w bloku auta: false = cyfrowy, true = tarczowy */
     var speedDial: Boolean
         get() = sp.getBoolean("speed_dial", false)

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -16,10 +18,14 @@ android {
         applicationId = "pl.lawinski.radiolauncher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 46
-        versionName = "0.3.42"
+        versionCode = 47
+        versionName = "0.3.43"
         // radio: arm64 (Snapdragon 668S); x86_64 tylko dla emulatora
         // -PdoAuta: tylko arm64, mniejszy plik do instalacji w radiu
+        // klucze aplikacji Anycubic (blok „Drukarka”) z local.properties – nie trafiają do publicznego repozytorium
+        val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
+        buildConfigField("String", "ANYCUBIC_APP_ID", "\"${local.getProperty("anycubic.appId", "")}\"")
+        buildConfigField("String", "ANYCUBIC_APP_SECRET", "\"${local.getProperty("anycubic.appSecret", "")}\"")
         ndk { abiFilters += if (project.hasProperty("doAuta")) listOf("arm64-v8a") else listOf("arm64-v8a", "x86_64") }
     }
 
@@ -38,7 +44,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
+    // biblioteki natywne skompresowane w APK (Agora ~36 MB): mniejszy plik do wgrania przez hotspot,
+    // Android rozpakowuje je przy instalacji
+    packaging { jniLibs { useLegacyPackaging = true } }
 }
 
 dependencies {
@@ -63,5 +72,7 @@ dependencies {
     // hasło „OK BMW” rozpoznawane w radiu, bez internetu (model: assets/vosk-pl.zip, pobierz_model_mowy.sh)
     implementation("com.alphacephei:vosk-android:0.3.75")
     implementation("net.java.dev.jna:jna:5.18.1@aar")
+    // podgląd kamery drukarki Anycubic przez chmurę (Agora RTC); wersja „basic” bez dodatków AI
+    implementation("io.agora.rtc:full-rtc-basic:4.6.4")
 
 }
