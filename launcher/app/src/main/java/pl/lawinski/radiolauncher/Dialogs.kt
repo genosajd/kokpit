@@ -295,7 +295,7 @@ fun SettingsDialog(
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                Text("Kokpit F11 0.3.45", color = Dim, fontSize = s(18), modifier = Modifier.padding(start = d(22), top = d(10)))
+                Text("Kokpit F11 0.3.46", color = Dim, fontSize = s(18), modifier = Modifier.padding(start = d(22), top = d(10)))
             }
             Spacer(Modifier.width(d(26)))
             LazyVerticalGrid(
@@ -626,7 +626,7 @@ fun SettingsDialog(
                             val cur = list.indexOfFirst { it.first.toString() == Prefs.anycubicPrinter }
                             Prefs.anycubicPrinter = list[(cur + 1) % list.size].first.toString()
                             Anycubic.status.value = null
-                            withContext(Dispatchers.IO) { Anycubic.refresh() }
+                            withContext(Dispatchers.IO) { Anycubic.refresh(force = true) }
                         }
                     }
                 }

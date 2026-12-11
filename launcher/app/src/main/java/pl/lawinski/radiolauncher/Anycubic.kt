@@ -23,6 +23,9 @@ import java.util.UUID
  */
 object Anycubic {
     private const val TAG = "KokpitDrukarka"
+    private const val DEAD_MSG = "Token Anycubic przestał działać – zaloguj się w Anycubic Slicer Next i wklej nowy token (Ustawienia → Dom)"
+    private const val RETRY_MIN_MS = 60_000L
+    private const val RETRY_MAX_MS = 30 * 60_000L
     private const val API = "https://cloud-universe.anycubic.com/p/p/workbench/api"
     private const val VERSION = "V3.0.0"
 
@@ -49,11 +52,19 @@ object Anycubic {
     val thumb = mutableStateOf<Bitmap?>(null)
     private var thumbUrl = ""
     private var lastExchange = 0L
+    /** token ze slicera, którego chmura nie przyjęła – nie próbujemy go ponownie, dopóki właściciel nie wklei nowego albo nie odświeży ręcznie */
+    private var deadToken = ""
+    /** nieudane odczyty z rzędu i najbliższa dozwolona próba (odstęp rośnie: 1, 2, 4… do 30 min) */
+    private var failures = 0
+    private var nextTry = 0L
 
     val configured get() = Prefs.anycubicToken.isNotBlank() && BuildConfig.ANYCUBIC_APP_ID.isNotBlank()
 
     fun reset() {
         Prefs.anycubicUser = ""
+        deadToken = ""
+        failures = 0
+        nextTry = 0
         status.value = null
         error.value = null
         thumb.value = null
@@ -71,6 +82,9 @@ object Anycubic {
     private fun md5(s: String) = MessageDigest.getInstance("MD5").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 
     private class Rejected(msg: String) : Exception(msg)
+
+    /** Chmura nie przyjęła tokenu ze slicera – bez nowego tokenu kolejne próby nic nie dadzą. */
+    private class TokenDead(msg: String) : Exception(msg)
 
     /** Jedno zapytanie z podpisem; zwraca całą odpowiedź (pole code, msg, data). */
     private fun call(method: String, path: String, body: JSONObject? = null, token: String? = Prefs.anycubicUser): JSONObject {
@@ -106,6 +120,7 @@ object Anycubic {
     @Synchronized
     private fun exchange(): String {
         if (!configured) throw Exception("Wpisz token z Anycubic Slicer Next (Ustawienia → Dom)")
+        if (Prefs.anycubicToken == deadToken) throw TokenDead(DEAD_MSG)
         val wait = lastExchange + 6_000 - System.currentTimeMillis()
         if (wait > 0) Thread.sleep(wait)
         repeat(2) { attempt ->
@@ -118,14 +133,12 @@ object Anycubic {
             }
             val msg = r.optString("msg")
             // „请求过于频繁” = za często, to nie zły token
-            if (attempt == 0 && (msg.contains("频繁") || r.optInt("code", -1) == 0 && msg.isBlank())) Thread.sleep(8_000) else
-                throw Exception(
-                    when {
-                        msg.contains("expired", true) -> "Sesja Anycubic wygasła – zaloguj się w Slicer Next i wklej nowy token"
-                        msg.contains("not exist", true) -> "Anycubic nie przyjął tokenu – wklej go jeszcze raz ze Slicer Next"
-                        else -> "Logowanie do Anycubic: ${msg.ifBlank { "błąd" }}"
-                    },
-                )
+            if (attempt == 0 && (msg.contains("频繁") || r.optInt("code", -1) == 0 && msg.isBlank())) Thread.sleep(8_000) else {
+                // chmura odpowiedziała, ale tokenu nie przyjęła – zapamiętujemy, żeby nie logować się co chwilę tym samym tokenem
+                deadToken = Prefs.anycubicToken
+                Log.w(TAG, "token ze slicera odrzucony (${msg.ifBlank { "bez opisu" }}) – czekam na nowy token albo ręczne odświeżenie")
+                throw TokenDead(if (msg.contains("not exist", true)) "Anycubic nie przyjął tokenu – wklej go jeszcze raz ze Slicer Next (Ustawienia → Dom)" else DEAD_MSG)
+            }
         }
         throw Exception("Anycubic: za dużo prób logowania, spróbuję później")
     }
@@ -182,8 +195,14 @@ object Anycubic {
         return first.first
     }
 
-    /** Pełny odczyt stanu (3 zapytania). Poza wątkiem UI. */
-    fun refresh() {
+    /**
+     * Pełny odczyt stanu (3 zapytania). Poza wątkiem UI.
+     * Po błędzie kolejne odczyty co coraz dłuższy czas; [force] (przycisk odświeżenia, zmiana drukarki) próbuje od razu, także z odrzuconym tokenem.
+     */
+    fun refresh(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (force) { deadToken = ""; nextTry = 0 }
+        if (now < nextTry) return
         try {
             val id = printerId()
             val info = api("GET", "/v2/printer/info?id=$id") as? JSONObject ?: JSONObject()
@@ -220,9 +239,13 @@ object Anycubic {
                 nozzleTarget = nozzleTarget, bedTarget = bedTarget, time = System.currentTimeMillis(),
             )
             error.value = null
+            failures = 0
+            nextTry = 0
             job?.img?.let { loadThumb(it) }
         } catch (e: Exception) {
-            Log.w(TAG, "odczyt: ${e.message}")
+            failures++
+            nextTry = System.currentTimeMillis() + if (e is TokenDead) RETRY_MAX_MS else minOf(RETRY_MIN_MS shl (failures - 1).coerceAtMost(5), RETRY_MAX_MS)
+            Log.w(TAG, "odczyt: ${e.message} (następna próba za ${(nextTry - System.currentTimeMillis()) / 60_000} min)")
             error.value = e.message ?: "nie udało się odczytać drukarki"
         }
     }

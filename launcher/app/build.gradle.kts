@@ -18,8 +18,8 @@ android {
         applicationId = "pl.lawinski.radiolauncher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 49
-        versionName = "0.3.45"
+        versionCode = 50
+        versionName = "0.3.46"
         // radio: arm64 (Snapdragon 668S); x86_64 tylko dla emulatora
         // -PdoAuta: tylko arm64, mniejszy plik do instalacji w radiu
         // klucze aplikacji Anycubic (blok „Drukarka”) z local.properties – nie trafiają do publicznego repozytorium

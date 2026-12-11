@@ -191,11 +191,11 @@ fun PrinterBlock(modifier: Modifier, slot: Slot, act: MainActivity, onSettings: 
     var note by remember { mutableStateOf<String?>(null) }
     val texture = remember { TextureView(act) }
 
-    fun reload() {
+    fun reload(force: Boolean = false) {
         if (Anycubic.busy.value || !Anycubic.configured) return
         Anycubic.busy.value = true
         scope.launch {
-            withContext(Dispatchers.IO) { Anycubic.refresh() }
+            withContext(Dispatchers.IO) { Anycubic.refresh(force) }
             Anycubic.busy.value = false
         }
     }
@@ -227,7 +227,7 @@ fun PrinterBlock(modifier: Modifier, slot: Slot, act: MainActivity, onSettings: 
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(d(44))) {
                 Box(Modifier.weight(1f)) { Label(Icons.Outlined.Print, st?.name ?: "Drukarka") }
                 if (busy || pending != null) CircularProgressIndicator(Modifier.size(d(26)), color = Accent, strokeWidth = d(3))
-                else if (Anycubic.configured) HeadButton(Icons.Outlined.Refresh, "Odśwież stan drukarki") { reload() }
+                else if (Anycubic.configured) HeadButton(Icons.Outlined.Refresh, "Odśwież stan drukarki") { reload(force = true) }
                 if (Anycubic.configured) {
                     Spacer(Modifier.width(d(10)))
                     HeadButton(if (cam != null) Icons.Outlined.VideocamOff else Icons.Outlined.Videocam, if (cam != null) "Wyłącz kamerę" else "Włącz kamerę") {
