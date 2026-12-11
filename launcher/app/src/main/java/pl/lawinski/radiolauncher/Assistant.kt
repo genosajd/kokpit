@@ -75,7 +75,7 @@ private object AssistantTools {
 
     /** narzędzia Kokpitu i narzędzia serwerów MCP dodanych przez właściciela */
     val all: List<Def>
-        get() = builtin + Mcp.tools().map { t ->
+        get() = builtin + Def("assistant_voice", VoiceTool.DESCRIPTION, VoiceTool.PROPS, VoiceTool.REQUIRED, strict = false) + Mcp.tools().map { t ->
             @Suppress("UNCHECKED_CAST")
             val props = (Mcp.plain(t.schema.optJSONObject("properties") ?: JSONObject()) as Map<String, Any?>)
                 .mapValues { (_, v) -> (v as? Map<String, Any>) ?: mapOf("type" to "string") }
@@ -476,6 +476,7 @@ private object AssistantTools {
         "phone" -> Phone.run(act, input)
         "slack" -> Slack.run(input)
         "notes" -> Notes.run(input)
+        "assistant_voice" -> VoiceTool.run(act, input)
         "printer" -> kotlinx.coroutines.runBlocking { Anycubic.run(input) }
         "home_ac" -> homeAc(input.optString("action"), input.optDouble("value", 0.0))
         "home_devices" -> if (!Tuya.configured) "Dom nie jest połączony (Ustawienia → Dom: klucze Tuya)" else when (input.optString("action")) {

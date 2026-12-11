@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Print
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Radio
+import androidx.compose.material.icons.outlined.RecordVoiceOver
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ object Access {
         Group("phone", "Telefon", "Dzwonienie, odbieranie i rozłączanie przez BT radia", Icons.Outlined.Phone, setOf("phone")),
         Group("calendar", "Kalendarz Google", "Odczyt i dodawanie terminów", Icons.Outlined.CalendarMonth, setOf("calendar")),
         Group("slack", "Slack", "Czytanie i wysyłanie wiadomości w Twoim imieniu (z potwierdzeniem)", Icons.Outlined.Chat, setOf("slack")),
+        Group("voice", "Głos asystenta", "Lista głosów i zmiana głosu, którym asystent czyta odpowiedzi", Icons.Outlined.RecordVoiceOver, setOf("assistant_voice")),
         Group("notes", "Notes", "Zapamiętywanie rzeczy na Twoją prośbę – między rozmowami", Icons.Outlined.EditNote, setOf("notes")),
         Group("show", "Obrazy na ekranie", "Pokazywanie zdjęć: z kamer, Wikipedii, miejsc Google, spod adresu", Icons.Outlined.Image, setOf("show_image")),
         Group("mcp", "Serwery MCP", "Narzędzia z serwerów dodanych niżej, np. położenia bliskich", Icons.Outlined.Hub, emptySet()),
