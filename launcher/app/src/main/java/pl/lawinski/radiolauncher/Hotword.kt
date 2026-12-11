@@ -21,7 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import org.json.JSONArray
 import org.json.JSONObject
 import org.vosk.Model
-import org.vosk.Recognizer
 import java.io.File
 import java.util.zip.ZipInputStream
 
@@ -118,6 +117,8 @@ object Hotword {
     val gain = mutableFloatStateOf(1f)
     /** Ostatnio rozpoznane słowa (z pewnością) – do sprawdzenia, czy radio w ogóle słyszy. */
     val heard = mutableStateOf("")
+    /** wynik openWakeWord 0..1 (wolno opada) – w „Teście mikrofonu” */
+    val score = mutableFloatStateOf(0f)
 
     /** Zmiana trybu mikrofonu / wzmocnienia: nagrywanie zaczyna się od nowa. */
     fun restart() = HotwordService.instance?.restartListening()
@@ -149,6 +150,14 @@ object Hotword {
         if (inCall == active) return
         inCall = active
         if (active) HotwordService.instance?.stopForCall()
+    }
+
+    /** Zmiana silnika hasła: usługa startuje od nowa (inny model w pamięci). */
+    fun reload(ctx: Context) {
+        ctx.stopService(Intent(ctx, HotwordService::class.java))
+        score.floatValue = 0f
+        heard.value = ""
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ sync(ctx) }, 800)
     }
 
     fun pause() = HotwordService.instance?.pauseListening()
@@ -221,6 +230,8 @@ object Hotword {
 
 class HotwordService : Service() {
     private var model: Model? = null
+    /** model wczytany (albo niepotrzebny dla wybranego silnika) */
+    private var ready = false
     private var paused = false
     /** asystent mówi – wtedy nie słuchamy (sam mówi „BMW”) */
     private var muted = false
@@ -252,14 +263,16 @@ class HotwordService : Service() {
             .build()
         if (Build.VERSION.SDK_INT >= 30) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         else startForeground(ID, n)
-        // model ładuje się kilka sekund – w tle
+        // model ładuje się kilka sekund – w tle (Vosk tylko, gdy silnik go używa)
         Thread {
             try {
-                val m = Model(Hotword.modelDir(this).path)
-                if (stopped) { m.close(); return@Thread }
+                val engine = WakeEngine.current()
+                val m = if (engine == WakeEngine.VOSK || engine == WakeEngine.BOTH) Model(Hotword.modelDir(this).path) else null
+                if (stopped) { m?.close(); return@Thread }
                 main.post {
-                    if (stopped) { m.close(); return@post }
+                    if (stopped) { m?.close(); return@post }
                     model = m
+                    ready = true
                     Hotword.status.value = "słucha"
                     watchSpeech()
                 }
@@ -288,7 +301,8 @@ class HotwordService : Service() {
     }
 
     private fun startListening() {
-        val m = model ?: return
+        if (!ready) return
+        val m = model
         if (listener != null || muted || paused || stopped || Hotword.inCall) return
         val old = worker
         listener = Thread({ runCatching { old?.join(1500) }; listen(m) }, "KokpitHotword").also { worker = it; it.start() }
@@ -296,11 +310,11 @@ class HotwordService : Service() {
 
     /** Własne nagrywanie (zamiast SpeechService), żeby włączyć systemowe usuwanie echa głośników, jeśli radio je ma. */
     @android.annotation.SuppressLint("MissingPermission")
-    private fun listen(m: Model) {
+    private fun listen(m: Model?) {
         val me = Thread.currentThread()
         var rec: AudioRecord? = null
         var aec: AcousticEchoCanceler? = null
-        var recognizer: Recognizer? = null
+        var detector: WakeDetector? = null
         try {
             val rate = 16000
             val mode = Prefs.micMode.coerceIn(0, Hotword.MIC_MODES.size - 1)
@@ -319,14 +333,19 @@ class HotwordService : Service() {
             val boost = Prefs.micGain
             Log.i(TAG, "mikrofon włączony (${Hotword.MIC_MODES[mode].first}), usuwanie echa: " + (if (aec?.enabled == true) "tak" else "brak") +
                 ", wzmocnienie: " + if (boost) "auto" else "wył.")
-            Hotword.resolve(m)
-            recognizer = Recognizer(m, rate.toFloat(), Hotword.grammar()).apply { setWords(true) }
-            val tail = Hotword.tailSize()
+            val engine = WakeEngine.current()
+            val sens = Prefs.hotwordSens.coerceIn(0, 2)
+            if (m != null) Hotword.resolve(m)
+            detector = when (engine) {
+                WakeEngine.VOSK -> VoskDetector(m!!)
+                WakeEngine.OWW -> OwwDetector(this, OwwDetector.THRESHOLDS[sens])
+                WakeEngine.BOTH -> BothDetector(VoskDetector(m!!), OwwDetector(this, OwwDetector.CONFIRM[sens], need = 1))
+                WakeEngine.PORCUPINE -> PorcupineDetector(this)
+            }
+            Log.i(TAG, "silnik hasła: ${engine.title}")
             val buf = ShortArray(rate / 5) // 0,2 s
             rec.startRecording()
             Hotword.status.value = "słucha"
-            var prev = emptyList<Hotword.Word>()
-            var prevAt = 0L
             // automatyczne wzmocnienie: cichy mikrofon radia (głos z daleka) Vosk rozpoznaje dużo gorzej
             var env = 0f
             var g = 1f
@@ -362,30 +381,20 @@ class HotwordService : Service() {
                     Log.i(TAG, "poziom mikrofonu (maks. z minuty): ${(logPeak * 100).toInt()}%, wzmocnienie ×${"%.1f".format(g)}")
                     logAt = now; logPeak = 0f
                 }
-                if (!recognizer.acceptWaveForm(buf, n)) continue
-                val words = Hotword.words(recognizer.result)
-                if (words.isEmpty()) continue
-                Hotword.heard.value = words.joinToString(" ") { it.word + " " + (it.conf * 100).toInt() + "%" }
-                Log.d(TAG, "słyszę: ${Hotword.heard.value} (głośność ${(peak * 100).toInt()}%, ×${"%.1f".format(g)})")
-                // ostatnie słowo poprzedniego wyniku liczy się tylko chwilę
-                val p = if (System.currentTimeMillis() - prevAt < 2500) prev else emptyList()
-                if (Hotword.isWake(p, words)) {
-                    prev = emptyList()
-                    main.post { wake() }
-                } else {
-                    prev = (p + words).takeLast(tail); prevAt = System.currentTimeMillis()
-                }
+                if (detector.feed(buf, n)) main.post { wake() }
             }
         } catch (e: Throwable) {
             Log.w(TAG, "mic", e)
-            if (listener === me) Hotword.status.value = "mikrofon niedostępny (${e.message}) – ponawiam"
+            if (listener === me) Hotword.status.value =
+                if (e is ai.picovoice.porcupine.PorcupineException || e is IllegalStateException && e.message?.contains("Porcupine") == true)
+                    "Porcupine: ${e.message} – ponawiam" else "mikrofon niedostępny (${e.message}) – ponawiam"
             // mikrofon zajęty przez inną aplikację – spróbuj za chwilę (watchSpeech uruchomi ponownie)
             main.postDelayed({ if (listener === me) listener = null }, 5000)
         } finally {
             runCatching { rec?.stop() }
             runCatching { rec?.release() }
             runCatching { aec?.release() }
-            runCatching { recognizer?.close() }
+            runCatching { detector?.close() }
         }
     }
 

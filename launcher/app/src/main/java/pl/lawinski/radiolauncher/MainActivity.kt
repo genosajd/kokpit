@@ -282,6 +282,12 @@ class MainActivity : ComponentActivity() {
                 }.start()
             }
             // dowolne narzędzie asystenta: --es tool nazwa --es input '{"action":"list",…}'
+            // silnik hasła głosowego: --es hotword_engine vosk|oww|both|porcupine
+            intent.getStringExtra("hotword_engine")?.let { v ->
+                Prefs.hotwordEngine = v.trim()
+                Hotword.reload(this@MainActivity)
+                android.util.Log.i("KokpitTest", "hasło: silnik ${WakeEngine.current().title}")
+            }
             // token Anycubic bez przepisywania na ekranie: --es anycubic "$(cat plik)"
             intent.getStringExtra("anycubic")?.let { v ->
                 Prefs.anycubicToken = v.trim()

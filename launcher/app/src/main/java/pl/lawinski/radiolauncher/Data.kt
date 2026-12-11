@@ -357,6 +357,26 @@ object Prefs {
         get() = sp.getBoolean("mic_gain", true)
         set(v) = sp.edit().putBoolean("mic_gain", v).apply()
 
+    /** silnik hasła: "vosk", "oww", "both", "porcupine" (WakeEngine) */
+    var hotwordEngine: String
+        get() = sp.getString("hotword_engine", "vosk") ?: "vosk"
+        set(v) = sp.edit().putString("hotword_engine", v).apply()
+
+    /** klucz AccessKey z console.picovoice.ai (silnik Porcupine) */
+    var picovoiceKey: String
+        get() = sp.getString("picovoice_key", "") ?: ""
+        set(v) = sp.edit().putString("picovoice_key", v).apply()
+
+    /** język modelu Porcupine: "de" (BMW = be-em-we, najbliżej polskiego) albo "en" */
+    var porcupineLang: String
+        get() = sp.getString("porcupine_lang", "de") ?: "de"
+        set(v) = sp.edit().putString("porcupine_lang", v).apply()
+
+    /** hasła Porcupine po przecinku, pisane w języku modelu */
+    var porcupinePhrases: String
+        get() = sp.getString("porcupine_phrases", "Hey BMW, Okay BMW") ?: "Hey BMW, Okay BMW"
+        set(v) = sp.edit().putString("porcupine_phrases", v).apply()
+
     /** rozmowa z asystentem zaczyna się od nowa po przekroczeniu tylu tokenów */
     var aiTokenLimit: Int
         get() = sp.getInt("ai_token_limit", 500_000)

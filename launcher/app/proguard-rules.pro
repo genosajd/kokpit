@@ -7,3 +7,8 @@
 -keep class * implements com.sun.jna.** { *; }
 -keep class org.vosk.** { *; }
 -dontwarn java.awt.**
+
+# Hasło: ONNX Runtime (openWakeWord) i Porcupine wołają klasy z kodu natywnego
+-keep class ai.onnxruntime.** { *; }
+-keep class ai.picovoice.** { *; }
+-dontwarn ai.onnxruntime.**

@@ -4,6 +4,8 @@ package pl.lawinski.radiolauncher
 
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.StickyNote2
 import android.content.Intent
 import android.provider.Settings
@@ -234,6 +236,9 @@ fun SettingsDialog(
     var micMode by remember { mutableStateOf(Prefs.micMode.coerceIn(0, Hotword.MIC_MODES.size - 1)) }
     var micGain by remember { mutableStateOf(Prefs.micGain) }
     var phrase by remember { mutableStateOf(Prefs.hotwordPhrase) }
+    var engine by remember { mutableStateOf(WakeEngine.current()) }
+    var porcupineLang by remember { mutableStateOf(Prefs.porcupineLang) }
+    var porcupineNote by remember { mutableStateOf("") }
     var phraseDlg by remember { mutableStateOf(false) }
     var editRule by remember { mutableStateOf<Pair<Rule, Boolean>?>(null) }
     editRule?.let { (r, isNew) -> RuleDialog(r, isNew, act) { editRule = null } }
@@ -290,7 +295,7 @@ fun SettingsDialog(
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                Text("Kokpit F11 0.3.43", color = Dim, fontSize = s(18), modifier = Modifier.padding(start = d(22), top = d(10)))
+                Text("Kokpit F11 0.3.44", color = Dim, fontSize = s(18), modifier = Modifier.padding(start = d(22), top = d(10)))
             }
             Spacer(Modifier.width(d(26)))
             LazyVerticalGrid(
@@ -782,13 +787,54 @@ fun SettingsDialog(
                     }
                 }
                 if (hotword) item {
+                    SettingTile(Icons.Outlined.Memory, "Silnik hasła: " + engine.title, engine.desc + ". Dotknij, aby zmienić") {
+                        engine = WakeEngine.entries[(engine.ordinal + 1) % WakeEngine.entries.size]
+                        Prefs.hotwordEngine = engine.id
+                        Hotword.reload(act)
+                    }
+                }
+                if (hotword && engine == WakeEngine.PORCUPINE) item {
+                    val key = Prefs.picovoiceKey
+                    SettingTile(Icons.Outlined.Key, "Porcupine: klucz AccessKey",
+                        if (key.isBlank()) "Nie wpisano – darmowe konto na console.picovoice.ai" else "Wpisany: …" + key.takeLast(4),
+                        on = key.isNotBlank()) { onAiField(AiField.PICOVOICE_KEY) }
+                }
+                if (hotword && engine == WakeEngine.PORCUPINE) item {
+                    val lang = PorcupineSetup.LANGS.firstOrNull { it.first == porcupineLang } ?: PorcupineSetup.LANGS[0]
+                    SettingTile(Icons.Outlined.Language, "Porcupine: model " + lang.second.substringBefore(" ("),
+                        "Polskiego nie ma; " + lang.second.substringAfter("(", "").removeSuffix(")") + ". Dotknij, aby zmienić") {
+                        val i = PorcupineSetup.LANGS.indexOfFirst { it.first == porcupineLang }
+                        porcupineLang = PorcupineSetup.LANGS[(i + 1) % PorcupineSetup.LANGS.size].first
+                        Prefs.porcupineLang = porcupineLang
+                        porcupineNote = ""
+                        Hotword.reload(act)
+                    }
+                }
+                if (hotword && engine == WakeEngine.PORCUPINE) item {
+                    SettingTile(Icons.Outlined.EditNote, "Porcupine: hasła „" + Prefs.porcupinePhrases + "”",
+                        "Pisane w języku modelu, po przecinku. Dotknij, aby zmienić") { onAiField(AiField.PORCUPINE_PHRASES) }
+                }
+                if (hotword && engine == WakeEngine.PORCUPINE) item {
+                    val scope = rememberCoroutineScope()
+                    val ready = remember(porcupineNote, porcupineLang) { PorcupineSetup.ready(act) }
+                    SettingTile(Icons.Outlined.Download, "Porcupine: przygotuj hasła",
+                        porcupineNote.ifEmpty { if (ready) "Gotowe – hasła są w radiu" else "Uczy hasła na serwerze Picovoice (potrzebny internet). Dotknij" },
+                        on = ready) {
+                        porcupineNote = "Uczę hasła…"
+                        scope.launch {
+                            porcupineNote = withContext(Dispatchers.IO) { PorcupineSetup.prepare(act) }
+                            Hotword.reload(act)
+                        }
+                    }
+                }
+                if (hotword) item {
                     val names = listOf("niska – tylko wyraźne „OK BMW”", "średnia", "wysoka – reaguje łatwiej, częściej sam się włącza")
                     SettingTile(Icons.Outlined.Tune, "Czułość hasła: " + names[hotwordSens].substringBefore(" –"),
                         names[hotwordSens].substringAfter("– ", "Dotknij, aby zmienić")) {
                         hotwordSens = (hotwordSens + 1) % 3; Prefs.hotwordSens = hotwordSens
                     }
                 }
-                if (hotword) item {
+                if (hotword && (engine == WakeEngine.VOSK || engine == WakeEngine.BOTH)) item {
                     val nt by Hotword.note
                     SettingTile(Icons.Outlined.EditNote, "Hasło: „" + (phrase.ifBlank { "ok bmw" }) + "”",
                         nt.ifEmpty { "Dotknij, aby wpisać własne hasło" }) { phraseDlg = true }
@@ -811,8 +857,15 @@ fun SettingsDialog(
                     val lv by Hotword.level
                     val gn by Hotword.gain
                     val hd by Hotword.heard
+                    val sc by Hotword.score
+                    val what = when (engine) {
+                        WakeEngine.OWW -> " · wynik hasła ${(sc * 100).toInt()}%"
+                        WakeEngine.PORCUPINE -> ""
+                        else -> (if (hd.isEmpty()) " · powiedz hasło" else " · słyszę: $hd") +
+                            if (engine == WakeEngine.BOTH) " · wynik ${(sc * 100).toInt()}%" else ""
+                    }
                     SettingTile(Icons.Outlined.Hearing, "Test mikrofonu: $st",
-                        "Głośność ${(lv * 100).toInt()}% · wzmocnienie ×${"%.0f".format(gn)}" + (if (hd.isEmpty()) " · powiedz hasło" else " · słyszę: $hd")) {
+                        "Głośność ${(lv * 100).toInt()}% · wzmocnienie ×${"%.0f".format(gn)}" + what) {
                         Hotword.restart()
                     }
                 }
@@ -1372,6 +1425,8 @@ enum class AiField(val title: String, val hint: String, val secret: Boolean) {
     YT_CLIENT_ID("YouTube: identyfikator klienta OAuth", "….apps.googleusercontent.com", false),
     YT_CLIENT_SECRET("YouTube: sekret klienta OAuth", "GOCSPX-…", true),
     ANYCUBIC_TOKEN("Token Anycubic (Slicer Next)", "eyJ…", true),
+    PICOVOICE_KEY("Klucz Picovoice (AccessKey)", "z console.picovoice.ai", true),
+    PORCUPINE_PHRASES("Hasła Porcupine", "Hey BMW, Okay BMW", false),
 }
 
 /** Wpisanie klucza API albo nazwy modelu asystenta; puste pole modelu = domyślny. */
@@ -1392,6 +1447,8 @@ fun AiFieldDialog(field: AiField, onClose: () -> Unit) {
                 AiField.YT_CLIENT_ID -> Prefs.ytClientId
                 AiField.YT_CLIENT_SECRET -> Prefs.ytClientSecret
                 AiField.ANYCUBIC_TOKEN -> Prefs.anycubicToken
+                AiField.PICOVOICE_KEY -> Prefs.picovoiceKey
+                AiField.PORCUPINE_PHRASES -> Prefs.porcupinePhrases
             }
         )
     }
@@ -1402,7 +1459,7 @@ fun AiFieldDialog(field: AiField, onClose: () -> Unit) {
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(d(14))) {
                 OutlinedTextField(
-                    text, { text = it.trim() }, singleLine = true, placeholder = { Text(field.hint) },
+                    text, { text = if (field == AiField.PORCUPINE_PHRASES) it else it.trim() }, singleLine = true, placeholder = { Text(field.hint) },
                     // bez podpowiedzi klawiatury: klucz nie trafi do słownika
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                         keyboardType = if (field.secret) androidx.compose.ui.text.input.KeyboardType.Password else androidx.compose.ui.text.input.KeyboardType.Ascii,
@@ -1416,6 +1473,8 @@ fun AiFieldDialog(field: AiField, onClose: () -> Unit) {
                         field == AiField.SLACK_TOKEN -> "api.slack.com/apps → Kokpit F11 → OAuth & Permissions → User OAuth Token. Zostaje tylko w radiu."
                         field == AiField.GOOGLE_KEY -> "console.cloud.google.com → projekt z włączonymi „Places API (New)”, „Routes API” i – do YouTube – „YouTube Data API v3” → Dane logowania → klucz API. Zostaje tylko w radiu; płatne według zużycia ponad darmowy limit Google."
                         field == AiField.YT_CLIENT_ID || field == AiField.YT_CLIENT_SECRET -> "console.cloud.google.com → projekt → Platforma uwierzytelniania Google → Klienty → klient typu „TV i urządzenia z ograniczoną możliwością wpisywania”. Zostaje tylko w radiu."
+                        field == AiField.PICOVOICE_KEY -> "console.picovoice.ai → zaloguj się (darmowe konto) → AccessKey. Zostaje tylko w radiu. Potem w Ustawieniach „Porcupine: przygotuj hasła”."
+                        field == AiField.PORCUPINE_PHRASES -> "Hasła w języku modelu Porcupine (niemiecki: „Hey BMW”, „Okay BMW”), po przecinku. Po zmianie dotknij „Porcupine: przygotuj hasła”."
                         field == AiField.ANYCUBIC_TOKEN -> "Token z programu Anycubic Slicer Next na komputerze (zalogowane konto Anycubic), ważny ok. 90 dni. Logowanie e-mailem i hasłem Anycubic zablokowało. Zostaje tylko w radiu."
                         field == AiField.ELEVEN_KEY -> "elevenlabs.io → Developers → API Keys. Klucz potrzebuje dostępu do zamiany tekstu na mowę i do listy głosów. Zostaje tylko w radiu; płatne według liczby znaków."
                         field.secret -> "Klucz zostaje tylko w radiu. Za zapytania płacisz u dostawcy według zużycia."
@@ -1440,6 +1499,8 @@ fun AiFieldDialog(field: AiField, onClose: () -> Unit) {
                     AiField.YT_CLIENT_ID -> { if (text != Prefs.ytClientId) YouTubeApi.signOut(); Prefs.ytClientId = text }
                     AiField.YT_CLIENT_SECRET -> Prefs.ytClientSecret = text
                     AiField.ANYCUBIC_TOKEN -> { Prefs.anycubicToken = text; Anycubic.reset() }
+                    AiField.PICOVOICE_KEY -> Prefs.picovoiceKey = text
+                    AiField.PORCUPINE_PHRASES -> Prefs.porcupinePhrases = text.trim().ifBlank { "Hey BMW, Okay BMW" }
                 }
                 Assistant.reset()
                 onClose()

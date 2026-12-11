@@ -18,8 +18,8 @@ android {
         applicationId = "pl.lawinski.radiolauncher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 47
-        versionName = "0.3.43"
+        versionCode = 48
+        versionName = "0.3.44"
         // radio: arm64 (Snapdragon 668S); x86_64 tylko dla emulatora
         // -PdoAuta: tylko arm64, mniejszy plik do instalacji w radiu
         // klucze aplikacji Anycubic (blok „Drukarka”) z local.properties – nie trafiają do publicznego repozytorium
@@ -74,5 +74,8 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.18.1@aar")
     // podgląd kamery drukarki Anycubic przez chmurę (Agora RTC); wersja „basic” bez dodatków AI
     implementation("io.agora.rtc:full-rtc-basic:4.6.4")
+    // hasło głosowe: openWakeWord (modele ONNX w assets/oww/) i Porcupine (Picovoice, z kluczem użytkownika)
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+    implementation("ai.picovoice:porcupine-android:4.0.2")
 
 }
